@@ -21,6 +21,9 @@ public class Station {
     public static final int START_RESOURCE = 30;
     public static final int START_SURVIVORS = 2;
     public static final int GOAL_DAYS = 30;                     // 30일 생존 시 승리
+    public static final int RECRUIT_FOOD = 10;                  // 영입 비용 (식량)
+    public static final int BUILD_FOOD = 15;                    // 건설 비용 (식량)
+    public static final int BUILD_WATER = 15;                   // 건설 비용 (식수)
 
     /* 게임 상태 */
     private int day;                                            // 생존 일수
@@ -28,7 +31,7 @@ public class Station {
     private final ArrayList<People> survivors = new ArrayList<>();
     private final ArrayList<Facility> facilities = new ArrayList<>();
     private RationPolicy policy;
-    private int nextSurvivorId = 1;
+    private int nextPeopleId = 1;
     private int nextFacilityId = 1;
 
     /** [새 게임 시작 상태]
@@ -40,7 +43,7 @@ public class Station {
         policy = new EvenRation();
 
         for (int i = 1; i <= START_SURVIVORS; i++) {
-            survivors.add(new People(nextSurvivorId++, "생존자" + i));
+            survivors.add(new People(nextPeopleId++, "생존자" + i));
         }
 
         Facility farm = new Farm(nextFacilityId++);
@@ -55,6 +58,39 @@ public class Station {
             // 시작 상태에서는 일어날 수 없는 오류: 일어나면 코드 버그
             throw new IllegalStateException("시작 상태 구성 오류", e);
         }
+    }
+
+    /** [불러오기 전용] 빈 상태. SaveManager가 파일 내용으로 채운다. */
+    private Station(boolean blank) {
+        day = 0;
+        resources.put(FOOD, 0);
+        resources.put(WATER, 0);
+        policy = new EvenRation();
+    }
+
+    /** 불러오기용 빈 Station (같은 패키지에서만) */
+    static Station createEmpty() {
+        return new Station(true);
+    }
+
+    // ---------------- 불러오기 지원 (같은 패키지에서만) ----------------
+
+    void setDay(int day) {
+        this.day = day;
+    }
+
+    void setPolicy(RationPolicy policy) {
+        this.policy = policy;
+    }
+
+    void addLoadedPeople(People p) {
+        survivors.add(p);
+        nextPeopleId = Math.max(nextPeopleId, p.getId() + 1);
+    }
+
+    void addLoadedFacility(Facility f) {
+        facilities.add(f);
+        nextFacilityId = Math.max(nextFacilityId, f.getId() + 1);
     }
 
     // ---------------- 조회 ----------------
@@ -104,6 +140,110 @@ public class Station {
         return null;
     }
 
+    /** 번호로 생존자 찾기 */
+    public People findPeople(int id) throws GameException {
+        for (People p : survivors) {
+            if (p.getId() == id) {
+                return p;
+            }
+        }
+        // 없으면 예외
+        throw new GameException("해당 번호의 생존자가 없습니다: " + id);
+    }
+
+    /** 번호로 시설 찾기 */
+    public Facility findFacility(int id) throws GameException {
+        for (Facility f : facilities) {
+            if (f.getId() == id) {
+                return f;
+            }
+        }
+        // 없으면 예외
+        throw new GameException("해당 번호의 시설이 없습니다: " + id);
+    }
+
+    // ---------------- 생존자 관리 (F1) ----------------
+    // 원칙: 검사를 모두 통과한 뒤에만 상태를 바꾼다.
+
+    /** 영입: 이름 검사, 수용 인원, 식량 10 차감. 새 생존자는 대기 상태 */
+    public People recruit(String name) throws GameException {
+        if (name == null || name.trim().isEmpty()) {
+            throw new GameException("이름을 입력하세요.");
+        }
+        name = name.trim();
+        if (name.contains(",")) {
+            throw new GameException("이름에 쉼표(,)는 쓸 수 없습니다.");
+        }
+        for (People p : survivors) {
+            if (p.getName().equals(name)) {
+                throw new GameException("이미 있는 이름입니다: " + name);
+            }
+        }
+        if (survivors.size() >= MAX_SURVIVORS) {
+            throw new GameException("수용 인원(" + MAX_SURVIVORS + "명)이 가득 찼습니다.");
+        }
+        if (getResource(FOOD) < RECRUIT_FOOD) {
+            throw new GameException("식량이 부족합니다. 필요 " + RECRUIT_FOOD + ", 보유 " + getResource(FOOD));
+        }
+
+        People p = new People(nextPeopleId++, name);
+        survivors.add(p);
+        resources.put(FOOD, getResource(FOOD) - RECRUIT_FOOD);
+        return p;
+    }
+
+    /** 추방: 배치돼 있으면 먼저 해제한 뒤 목록에서 제거 */
+    public People expel(int id) throws GameException {
+        People p = findPeople(id);
+        Facility f = findFacilityOf(p);
+        if (f != null) {
+            f.removeWorker(p);
+        }
+        survivors.remove(p);
+        return p;
+    }
+
+    // ---------------- 시설 관리 (F2) ----------------
+
+    /** 건설: 1 = 농장, 2 = 정수기. 식량 15 + 식수 15 차감. 새 시설은 작업자 없음(중지) */
+    public Facility build(int type) throws GameException {
+        if (type != 1 && type != 2) {
+            throw new GameException("1(농장) 또는 2(정수기)를 선택하세요.");
+        }
+        if (getResource(FOOD) < BUILD_FOOD || getResource(WATER) < BUILD_WATER) {
+            throw new GameException("자원이 부족합니다. 필요 식량 " + BUILD_FOOD + "·식수 " + BUILD_WATER
+                    + ", 보유 식량 " + getResource(FOOD) + "·식수 " + getResource(WATER));
+        }
+
+        Facility f = (type == 1) ? new Farm(nextFacilityId++) : new WaterPurifier(nextFacilityId++);
+        facilities.add(f);
+        resources.put(FOOD, getResource(FOOD) - BUILD_FOOD);
+        resources.put(WATER, getResource(WATER) - BUILD_WATER);
+        return f;
+    }
+
+    /** 배치: 대기 중인 생존자만, 시설 정원 안에서 */
+    public void assign(int peopleId, int facilityId) throws GameException {
+        People p = findPeople(peopleId);
+        Facility f = findFacility(facilityId);
+        Facility current = findFacilityOf(p);
+        if (current != null) {
+            throw new GameException(p.getName() + "은(는) 이미 " + current.getTypeName() + " "
+                    + current.getId() + "번에 배치돼 있습니다. 먼저 배치를 해제하세요.");
+        }
+        f.addWorker(p);                     // 정원 초과면 여기서 GameException
+    }
+
+    /** 배치 해제: 대기 상태로. 작업자가 없어진 시설은 자동으로 중지 */
+    public void unassign(int peopleId) throws GameException {
+        People p = findPeople(peopleId);
+        Facility f = findFacilityOf(p);
+        if (f == null) {
+            throw new GameException(p.getName() + "은(는) 대기 중입니다.");
+        }
+        f.removeWorker(p);
+    }
+
     // ---------------- 하루 진행 (F3) ----------------
 
     /** 하루를 진행하고 결과를 반환한다. */
@@ -126,7 +266,7 @@ public class Station {
         report.addProduced(FOOD, getResource(FOOD) - foodBefore);
         report.addProduced(WATER, getResource(WATER) - waterBefore);
 
-        // 2. 소비
+        // 2. 소비 (자원별)
         for (String key : new String[]{FOOD, WATER}) {
             int need = 0;
             for (People s : survivors) {
@@ -156,11 +296,9 @@ public class Station {
         Iterator<People> it = survivors.iterator();
         
         while (it.hasNext()) {
-            
             People s = it.next();
             
             if (s.isDead()) {
-            
                 Facility f = findFacilityOf(s);
             
                 if (f != null) {
@@ -185,6 +323,4 @@ public class Station {
         // 7. 결과 반환
         return report;
     }
-
-    // ---------------- 하루 진행 (F3) ----------------
 }
