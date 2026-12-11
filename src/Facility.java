@@ -6,14 +6,18 @@ import java.util.Map;
 /**
  * [시설]
  * 모든 시설의 공통 부모(추상 클래스).
- * 시설은 스스로 생산하지 않고, 배치된 작업자의 체력에 비례해 생산한다.
  * 어떤 자원을 만드는지는 하위 클래스가 produce()로 정한다 (다형성).
+ * 작업자가 1명 이상이면 가동, 0명이면 중지.
+ * 생산량 = 작업자마다 (기본 생산량 x 체력 / 100), 전문 직업이면 2배.
  */
 
 public abstract class Facility {
 
-    /** 시설 하나에 배치할 수 있는 최대 인원 */
+    /** 시설당 배치 가능한 최대 인원 */
     public static final int MAX_WORKERS = 3;
+
+    /** 전문 직업 생산 배율 (%)) */
+    public static final int SPECIALIST_BONUS_PERCENT = 200;
 
     private final int id;
     private final ArrayList<People> workers = new ArrayList<>();
@@ -26,7 +30,7 @@ public abstract class Facility {
         return id;
     }
 
-    /** 바깥에서 목록을 직접 고치지 못하도록 읽기 전용으로 돌려준다. */
+    /** 작업자 목록 반환 */
     public List<People> getWorkers() {
         return Collections.unmodifiableList(workers);
     }
@@ -41,49 +45,56 @@ public abstract class Facility {
         return workers.size() >= MAX_WORKERS;
     }
 
-    /** 작업자 s가 배치돼 있는지 확인 */
-    public boolean hasWorker(People s) {
-        return workers.contains(s);
+    /** 작업자 p가 배치돼 있는지 확인 */
+    public boolean hasWorker(People p) {
+        return workers.contains(p);
     }
 
-    /** 배치는 Station을 거쳐서만 한다 (같은 패키지에서만 호출 가능). */
-    void addWorker(People s) throws GameException {
+    void addWorker(People p) throws GameException {
         if (isFull()) {
             throw new GameException(getTypeName() + " " + id + "번은 정원(" + MAX_WORKERS + "명)이 찼습니다.");
         }
-        workers.add(s);
+        workers.add(p);
     }
 
     /** 배치는 Station을 거쳐서만 해제한다 (같은 패키지에서만 호출 가능). */
-    void removeWorker(People s) {
-        workers.remove(s);
+    void removeWorker(People p) {
+        workers.remove(p);
     }
 
     /** 오늘 예상 생산량
-     * 작업자마다 기본 생산량 x 체력 / 100 (정수 버림) */
+     * 작업자마다 기본 생산량 x 체력 / 100 (정수 버림) 
+     * */
     public int expectedOutput() {
         int total = 0;
-        for (People s : workers) {
-            total += getBaseOutput() * s.getHp() / People.MAX_HP;
+        for (People p : workers) {
+            int output = getBaseOutput() * p.getHp() / 100;
+            if (p.getJob() == getSpecialist()) {
+                output = output * SPECIALIST_BONUS_PERCENT / 100;
+            }
+            total += output;
         }
         return total;
     }
 
-    /** 체력 100인 작업자 1명의 하루 생산량 (시설 종류마다 다름) */
+    /** 이 시설의 전문 직업 (농장 = 농부, 정수기 = 정수공) */
+    public abstract Job getSpecialist();
+
+    /** 체력 100인 작업자 1명의 하루 생산량 */
     public abstract int getBaseOutput();
 
-    /** 자신이 만드는 자원을 resources에 더한다. */
+    /** 오늘 생산량을 resources에 추가 */
     public abstract void produce(Map<String, Integer> resources);
 
-    /** 화면 표시용 이름 (예: 농장) */
+    /** 시설 타입 이름 (화면 표시용) */
     public abstract String getTypeName();
 
-    /** CSV 저장용 코드 (예: FARM) */
+    /** 시설 타입 코드 (저장용) */
     public abstract String getTypeCode();
 
-    /** 시설 정보 표시용 문자열 (예: 1. 농장 (가동)) */
+    /** 시설 정보 표시용 문자열 (예: [1] 농장 (가동)) */
     @Override
     public String toString() {
-        return id + ". " + getTypeName() + (isActive() ? " (가동)" : " (중지)");
+        return "[" + id + "]" + getTypeName() + (isActive() ? " (가동)" : " (중지)");
     }
 }
