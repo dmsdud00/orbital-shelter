@@ -9,6 +9,7 @@ public enum Job {
 
     private final String label;
 
+    /** 직업 생성 - @param label 화면 표시용 이름 */
     Job(String label) {
         this.label = label;
     }

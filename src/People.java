@@ -8,10 +8,10 @@ public class People {
 
     public static final int MAX_HP = 100;
 
-    private final int id;
-    private final String name;
-    private int hp;
-    private Job job;
+    private final int id;               // 생존자 고유 아이디
+    private final String name;          // 생존자 이름
+    private int hp;                     // 생존자 체력 (0~100)
+    private Job job;                    // 생존자 직업 (현재는 GENERAL 하나만 사용)
 
     /** 새로 영입한 생존자: 체력 100, 직업 GENERAL */
     public People(int id, String name) {
@@ -26,18 +26,22 @@ public class People {
         this.job = job;
     }
 
+    /** 생존자 고유 아이디를 반환한다. */
     public int getId() {
         return id;
     }
 
+    /** 생존자 이름을 반환한다. */
     public String getName() {
         return name;
     }
 
+    /** 생존자 체력을 반환한다. */
     public int getHp() {
         return hp;
     }
 
+    /** 생존자 직업을 반환한다. */
     public Job getJob() {
         return job;
     }
@@ -47,6 +51,7 @@ public class People {
         hp = clamp(hp + delta);             // 체력은 0~100 사이 값을 벗어나지 않도록 한다.
     }
 
+    /** 생존자가 죽었는지 확인한다. */
     public boolean isDead() {
         return hp <= 0;                     // 체력이 0 이하이면 사망
     }
@@ -56,6 +61,7 @@ public class People {
         return Math.max(0, Math.min(MAX_HP, value));
     }
     
+    /** 생존자 정보를 문자열로 반환한다. */
     @Override
     public String toString() {
         return id + ". " + name + " (체력 " + hp + ", " + job.getLabel() + ")";
