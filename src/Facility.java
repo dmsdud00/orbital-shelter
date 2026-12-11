@@ -59,14 +59,16 @@ public abstract class Facility {
         workers.remove(s);
     }
 
-    /** 오늘 예상 생산량: 작업자마다 BASE_OUTPUT x 체력 / 100 (정수 버림) */
     public int expectedOutput() {
         int total = 0;
         for (People s : workers) {
-            total += BASE_OUTPUT * s.getHp() / People.MAX_HP;
+            total += getBaseOutput() * s.getHp() / People.MAX_HP;
         }
         return total;
     }
+
+    /** 체력 100인 작업자 1명의 하루 생산량 (시설 종류마다 다름) */
+    public abstract int getBaseOutput();
 
     /** 자신이 만드는 자원을 resources에 더한다. */
     public abstract void produce(Map<String, Integer> resources);
