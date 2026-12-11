@@ -1,11 +1,14 @@
 /**
  * [생존자 직업]
- * 이번 제출 버전은 GENERAL 하나만 사용한다.
- * 확장 시 직업을 추가하고, 시설과 직업이 일치하는지 검사하는 규칙을 넣는다.
+ * GENERAL : 일반 주민. 어느 시설에서나 기본 생산량.
+ * FARMER  : 농부. 농장에 배치되면 생산량 2배.
+ * PURIFIER: 정수공. 정수기에 배치되면 생산량 2배.
  */
 
 public enum Job {
-    GENERAL("일반");
+    GENERAL("일반"),
+    FARMER("농부"),
+    PURIFIER("정수공");
 
     private final String label;
 
@@ -13,7 +16,6 @@ public enum Job {
         this.label = label;
     }
 
-    /** 화면 표시용 이름 */
     public String getLabel() {
         return label;
     }
