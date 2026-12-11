@@ -2,6 +2,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Iterator;
 
 /**
  * [궤도 대피소(정거장) 전체 상태와 게임 규칙을 관리하는 핵심 클래스]
@@ -105,47 +106,85 @@ public class Station {
 
     // ---------------- 하루 진행 (F3) ----------------
 
-    /**
-     * 하루를 진행하고 결과를 반환한다.
-     * 직접 구현하는 부분입니다. 아래 순서를 주석으로 남겨 두었습니다.
-     */
+    /** 하루를 진행하고 결과를 반환한다. */
 
     public DayReport advanceDay() {
-        // 0. 결과 객체를 만든다. 진행 후 일수는 day + 1
-        //    DayReport report = new DayReport(day + 1);
+        
+        // 0. 결과 객체를 만든다.
+        DayReport report = new DayReport(day + 1);                  // 진행 후의 생존 일수
 
-        // 1. (F7 천문 이벤트 자리) 이번 제출에서는 비워 둔다.
+        // 1. 생산
+        int foodBefore = getResource(FOOD);
+        int waterBefore = getResource(WATER);
 
-        // 2. 생산: 가동 중(isActive)인 시설마다 produce(resources) 호출.
-        //    생산량 기록: 호출 전 food/water 값을 저장해 두고, 호출 후 차이를
-        //    report.addProduced(FOOD, ...), report.addProduced(WATER, ...) 로 남긴다.
+        for (Facility f : facilities) {
+            if (f.isActive()) {
+                f.produce(resources);
+            }
+        }
 
-        // 3~4. 자원별 소비: FOOD, WATER 각각에 대해
-        //    need = 생존자마다 policy.consumption(s, isWorking(s), 자원)을 더한 값
-        //           (균등 배급이면 식량 1인당 3, 식수 1인당 5)
-        //    보유량 < need  -> 실제로 줄어든 양(보유량)을 addConsumed, 자원을 0으로, report.addShortage(자원)
-        //    보유량 >= need -> need만큼 빼고 addConsumed(need)
-        //    힌트: for (String key : new String[]{FOOD, WATER}) { ... } 로 두 자원을 같은 코드로 처리
+        report.addProduced(FOOD, getResource(FOOD) - foodBefore);
+        report.addProduced(WATER, getResource(WATER) - waterBefore);
 
-        // 5. 체력 변화: sufficient = 부족한 자원이 하나도 없음 (!report.hasShortage())
-        //    생존자마다 s.changeHp(policy.hpDelta(s, isWorking(s), sufficient))
-        //    주의: 이 단계는 사망 처리(6)보다 먼저. 그래야 isWorking이 정확하다.
+        // 2. 소비
+        for (String key : new String[]{FOOD, WATER}) {
+            int need = 0;
+            for (People s : survivors) {
+                need += policy.consumption(s, isWorking(s), key);
+            }
 
-        // 6. 사망 처리: isDead()인 생존자를
-        //    (1) 배치된 시설이 있으면 그 시설의 removeWorker(s)
-        //    (2) survivors 목록에서 제거
-        //    (3) report.addDeath(s.getName())
-        //    주의: for-each로 돌면서 survivors.remove()를 하면 ConcurrentModificationException.
-        //          Iterator의 remove()를 쓰거나, 사망자를 별도 리스트에 모은 뒤 지운다.
+            int have = getResource(key);
+            
+            if (have < need) {
+                report.addConsumed(key, have);   // 실제로 줄어든 양 = 남아 있던 전부
+                resources.put(key, 0);
+                report.addShortage(key);
+            } 
+            else {
+                resources.put(key, have - need);
+                report.addConsumed(key, need);
+            }
+        }
 
-        // 7. day++
+        // 3. 체력 변화
+        boolean sufficient = !report.hasShortage();
+        for (People s : survivors) {
+            s.changeHp(policy.hpDelta(s, isWorking(s), sufficient));
+        }
+        
+        // 4. 사망 처리
+        Iterator<People> it = survivors.iterator();
+        
+        while (it.hasNext()) {
+            
+            People s = it.next();
+            
+            if (s.isDead()) {
+            
+                Facility f = findFacilityOf(s);
+            
+                if (f != null) {
+                    f.removeWorker(s);
+                }
+            
+                it.remove();
+                report.addDeath(s.getName());
+            }
+        }
 
-        // 8. 게임 종료 판정
-        //    survivors가 비었으면 report.setGameOver(true)        (패배)
-        //    아니고 day >= GOAL_DAYS 이면 report.setVictory(true) (승리)
+        // 5. 날짜 증가
+        day++;
 
-        // 9. return report;
+        // 6. 게임 종료 판정
+        if (survivors.isEmpty()) {
+            report.setGameOver(true);       // 패배: 전원 사망
+        } else if (day >= GOAL_DAYS) {
+            report.setVictory(true);        // 승리: 30일 생존
+        }
 
-        throw new UnsupportedOperationException("advanceDay()를 구현하세요");
+        // 7. 결과 반환
+        return report;
     }
+
+    // ---------------- 하루 진행 (F3) ----------------
 }
