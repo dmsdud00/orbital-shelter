@@ -12,10 +12,16 @@ public class Farm extends Facility {
         super(id);
     }
 
-    /** 오늘 FOOD 생산량을 resources에 더한다. */
+    /** 오늘 FOOD 생산량을 resources에 추가 */
     @Override
     public void produce(Map<String, Integer> resources) {
         resources.merge(Station.FOOD, expectedOutput(), Integer::sum);
+    }
+
+    /** 전문 직업 생산량 */
+    @Override
+    public Job getSpecialist() {
+        return Job.FARMER;
     }
 
     /** 체력 100인 작업자 1명의 하루 생산량 */
