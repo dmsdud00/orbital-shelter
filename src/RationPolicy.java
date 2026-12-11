@@ -13,11 +13,9 @@ public interface RationPolicy {
     /** 화면 표시용 이름 (예: 균등 배급) */
     String getLabel();
 
-    /** 생존자 s가 하루에 소비하는 자원 양. 
-     * resource는 Station.FOOD 또는 Station.WATER */
+    /** 생존자 s가 하루에 소비하는 자원 양. resource는 Station.FOOD 또는 Station.WATER */
     int consumption(People s, boolean working, String resource);
 
-    /** 생존자 s의 하루 체력 변화량. 
-     * sufficient는 식량·식수가 모두 충분했는지 여부 */
+    /** 생존자 s의 하루 체력 변화량. sufficient는 식량·식수가 모두 충분했는지 여부 */
     int hpDelta(People s, boolean working, boolean sufficient);
 }

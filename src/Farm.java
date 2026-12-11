@@ -18,6 +18,12 @@ public class Farm extends Facility {
         resources.merge(Station.FOOD, expectedOutput(), Integer::sum);
     }
 
+    /** 체력 100인 작업자 1명의 하루 생산량 */
+    @Override
+    public int getBaseOutput() {
+        return 9;
+    }
+
     /** 시설 타입 이름 (화면 표시용) */
     @Override
     public String getTypeName() {

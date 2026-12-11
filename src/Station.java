@@ -32,7 +32,6 @@ public class Station {
 
     /** [새 게임 시작 상태]
      * 식량 30, 식수 30, 생존자 2명, 농장(1번 배치), 정수기(2번 배치) */
-
     public Station() {
         day = 0;
         resources.put(FOOD, START_RESOURCE);
@@ -110,7 +109,7 @@ public class Station {
      * 하루를 진행하고 결과를 반환한다.
      * 직접 구현하는 부분입니다. 아래 순서를 주석으로 남겨 두었습니다.
      */
-    
+
     public DayReport advanceDay() {
         // 0. 결과 객체를 만든다. 진행 후 일수는 day + 1
         //    DayReport report = new DayReport(day + 1);

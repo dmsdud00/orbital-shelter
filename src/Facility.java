@@ -59,6 +59,8 @@ public abstract class Facility {
         workers.remove(s);
     }
 
+    /** 오늘 예상 생산량
+     * 작업자마다 기본 생산량 x 체력 / 100 (정수 버림) */
     public int expectedOutput() {
         int total = 0;
         for (People s : workers) {
