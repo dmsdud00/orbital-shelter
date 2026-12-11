@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
+import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JFrame;
@@ -27,7 +28,7 @@ import javax.swing.Timer;
  * [Swing 텍스트 게임 화면]
  * 콘솔 화면과 같은 구성: 제목 / 상태줄 / 메뉴 버튼(탭) / 안내 칸 / 선택 칸 / 결과 창.
  * 창은 하나이고 텍스트만 바뀐다. 게임 규칙은 모두 Station에 있다.
- * 시간: DAY_SECONDS초마다 하루가 자동으로 지나간다 (Swing Timer).
+ * 시간: DAY_SECONDS초(60초)마다 하루가 자동으로 지나간다 (Swing Timer).
  *       선택 칸에 입력하는 중과 일시정지 중에는 시간이 멈춘다.
  * 실행: java -jar OrbitalShelter.jar  또는  java -cp bin SwingMain
  */
@@ -35,14 +36,15 @@ public class SwingMain extends JFrame {
 
     private static final Font BASE = new Font(Font.DIALOG, Font.PLAIN, 15);
 
-    /** 하루의 길이 (초). 이 시간이 지나면 자동으로 다음 날이 된다 */
-    public static final int DAY_SECONDS = 20;
+    /** 게임 하루의 시간 길이 - 1분 */
+    public static final int DAY_SECONDS = 60;
 
     private Station station = new Station();
     private final SaveManager saveManager = new SaveManager();
 
     private final JLabel statusLabel = new JLabel();
-    private final JLabel timeLabel = new JLabel();       // 다음 날까지 남은 시간
+    private final JLabel subtitleLabel = new JLabel();   // 부제 (D-day 포함)
+    private final JLabel warningLabel = new JLabel();    // [주의] 소비 증가 안내
     private final JButton pauseButton = new JButton("일시정지");
     private final JLabel guideLabel = new JLabel();       // 안내 칸
     private final JTextField inputField = new JTextField(); // 선택 칸
@@ -58,38 +60,44 @@ public class SwingMain extends JFrame {
     private boolean paused = false;
 
     public SwingMain() {
-        super("30일의 궤도 (Orbital Shelter)");
+        super("30일의 궤도 (Orbital-Shelter)");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setSize(980, 650);
         setLocationRelativeTo(null);
 
         // ---- 위: 제목 / 상태줄 / 메뉴 탭 ----
-        JLabel title = new JLabel("30일의 궤도 (Orbital Shelter)");
+        JLabel title = new JLabel("30일의 궤도 (Orbital-Shelter)");
         title.setFont(new Font(Font.DIALOG, Font.BOLD, 22));
-        JLabel subtitle = new JLabel("지구 궤도의 작은 대피소에서 " + Station.GOAL_DAYS + "일을 버티세요.");
-        subtitle.setFont(BASE);
+        subtitleLabel.setFont(BASE);
         statusLabel.setFont(new Font(Font.DIALOG, Font.BOLD, 15));
-        timeLabel.setFont(BASE);
+        warningLabel.setFont(BASE);
         pauseButton.setFont(new Font(Font.DIALOG, Font.PLAIN, 13));
         pauseButton.addActionListener(e -> togglePause());
 
         JPanel tabs = new JPanel(new GridLayout(1, 8, 4, 4));
-        tabs.add(tab("1. 생존자 관리", this::survivorMenu));
-        tabs.add(tab("2. 시설 관리", this::facilityMenu));
-        tabs.add(tab("3. 다음 날로", this::advanceDay));
-        tabs.add(tab("4. 현황 조회", this::showStatus));
-        tabs.add(tab("5. 저장", this::save));
-        tabs.add(tab("6. 불러오기", this::load));
-        tabs.add(tab("0. 종료", this::quit));
+        tabs.add(tab("① 생존자 관리", this::survivorMenu));
+        tabs.add(tab("② 시설 관리", this::facilityMenu));
+        tabs.add(tab("③ 다음 날로", this::advanceDay));
+        tabs.add(tab("④ 현황 조회", this::showStatus));
+        tabs.add(tab("⑤ 저장", this::save));
+        tabs.add(tab("⑥ 불러오기", this::load));
         tabs.add(pauseButton);
+        tabs.add(tab("게임 종료", this::quit));
 
         JPanel top = new JPanel();
         top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
         top.setBorder(BorderFactory.createEmptyBorder(12, 14, 6, 14));
-        for (JLabel l : new JLabel[]{title, subtitle, statusLabel, timeLabel}) {
-            l.setAlignmentX(LEFT_ALIGNMENT);
-            top.add(l);
-        }
+        title.setAlignmentX(LEFT_ALIGNMENT);
+        subtitleLabel.setAlignmentX(LEFT_ALIGNMENT);
+        statusLabel.setAlignmentX(LEFT_ALIGNMENT);
+        warningLabel.setAlignmentX(LEFT_ALIGNMENT);
+        top.add(title);
+        top.add(Box.createVerticalStrut(4));
+        top.add(subtitleLabel);
+        top.add(Box.createVerticalStrut(14));
+        top.add(statusLabel);
+        top.add(Box.createVerticalStrut(6));
+        top.add(warningLabel);
         tabs.setAlignmentX(LEFT_ALIGNMENT);
         tabs.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
         top.add(tabs);
@@ -127,7 +135,9 @@ public class SwingMain extends JFrame {
         add(center, BorderLayout.CENTER);
 
         showResult("생존자를 영입하고, 시설을 지어 배치하면 자원이 생산됩니다.\n"
-                + "생존자 1명은 하루에 식량 3, 식수 5를 소비합니다.\n\n"
+                + "생존자 1명은 하루에 식량 3, 식수 5를 소비합니다.\n"
+                + "별에 가까워질수록 " + Station.HARDER_EVERY_DAYS + "일마다 1인당 식수 소비가 1씩 늘어납니다.\n"
+                + "농부·정수공을 영입해 생산을 늘리고, 대피소를 키워 30일을 버티세요.\n\n"
                 + "[시간] 하루는 " + DAY_SECONDS + "초입니다. 시간이 다 되면 자동으로 다음 날이 됩니다.\n"
                 + "       '3. 다음 날로'를 누르면 기다리지 않고 바로 넘어갑니다.\n"
                 + "       선택 칸에 입력하는 동안과 '일시정지' 중에는 시간이 멈춥니다.\n\n"
@@ -225,14 +235,20 @@ public class SwingMain extends JFrame {
     // ---------------- 메뉴 1: 생존자 관리 ----------------
 
     private void survivorMenu() {
-        showResult("[생존자 관리]  영입 비용: 식량 " + Station.RECRUIT_FOOD + "\n\n" + peopleText());
+        showResult("[생존자 관리]  영입 비용: 일반 식량 " + Station.RECRUIT_FOOD + " / 농부·정수공 식량 "
+                + Station.RECRUIT_SPECIALIST_FOOD + "\n농부는 농장에서, 정수공은 정수기에서 생산량 2배\n\n"
+                + peopleText());
         askInt("1. 영입   2. 목록   3. 추방   0. 취소", c -> {
             switch (c) {
                 case 1:
-                    ask("영입할 생존자 이름을 입력하세요.", name -> run(() -> {
-                        People p = station.recruit(name);
-                        showResult("영입 완료: " + p + " - 대기 중 (식량 -" + Station.RECRUIT_FOOD + ")\n\n"
-                                + peopleText());
+                    askInt("직업을 고르세요.   1. 일반 (식량 " + Station.RECRUIT_FOOD + ")   2. 농부   3. 정수공 (식량 "
+                            + Station.RECRUIT_SPECIALIST_FOOD + ")", j -> run(() -> {
+                        Job job = Station.jobOf(j);
+                        ask(job.getLabel() + "의 이름을 입력하세요.", name -> run(() -> {
+                            People p = station.recruit(name, job);
+                            showResult("영입 완료: " + p + " - 대기 중 (식량 -" + Station.recruitCost(job) + ")\n\n"
+                                    + peopleText());
+                        }));
                     }));
                     break;
                 case 2:
@@ -256,7 +272,7 @@ public class SwingMain extends JFrame {
 
     private void facilityMenu() {
         showResult("[시설 관리]  건설 비용: 식량 " + Station.BUILD_FOOD + " + 식수 " + Station.BUILD_WATER
-                + " / 시설당 1명 배치\n\n" + facilityText() + "\n" + peopleText());
+                + " / 시설당 " + Facility.MAX_WORKERS + "명 배치\n\n" + facilityText() + "\n" + peopleText());
         askInt("1. 건설   2. 목록   3. 생존자 배치   4. 배치 해제   0. 취소", c -> {
             switch (c) {
                 case 1:
@@ -320,13 +336,18 @@ public class SwingMain extends JFrame {
         if (!r.getDeaths().isEmpty()) {
             sb.append("사망: ").append(String.join(", ", r.getDeaths())).append("\n");
         }
+        if (station.becameHarderToday() && !station.isFinished()) {
+            sb.append("[주의] 별에 가까워지고 있습니다! 갈증으로 인한 식수 소비 +").append(station.getExtraNeed())
+              .append("\n");
+        }
         sb.append("\n").append(peopleText());
 
         if (r.isGameOver()) {
             sb.append("\n*** 게임 오버: 생존자가 모두 사망했습니다. 생존 일수 ").append(r.getDay()).append("일 ***");
         } else if (r.isVictory()) {
             sb.append("\n*** 승리: ").append(Station.GOAL_DAYS).append("일을 버텼습니다! 생존자 ")
-              .append(station.getSurvivors().size()).append("명 ***");
+              .append(station.getSurvivors().size()).append("명, 대피소 규모: ")
+              .append(station.getShelterLevel()).append(" ***");
         }
         showResult(sb.toString());
 
@@ -444,43 +465,40 @@ public class SwingMain extends JFrame {
 
     private void refreshStatus() {
         int day = station.getDay();
-        statusLabel.setText("=== " + day + "일차 / " + Station.GOAL_DAYS + "일 (남은 날 "
-                + Math.max(0, Station.GOAL_DAYS - day) + "일) " + progressBar(day)
-                + " | 식량 " + station.getResource(Station.FOOD)
-                + " | 식수 " + station.getResource(Station.WATER)
-                + " | 생존자 " + station.getSurvivors().size() + "명 ===");
+        int dLeft = Math.max(0, Station.GOAL_DAYS - day);
+        subtitleLabel.setText("우주의 작은 대피소에서 살아남으세요. 다음 행성 도착까지 [D - " + dLeft + "]");
 
         String time;
         if (station.isFinished()) {
-            time = "게임이 끝났습니다.";
+            time = "[게임 종료]";
         } else if (paused) {
-            time = "일시정지 중 - '재개'를 누르면 시간이 다시 흐릅니다.";
+            time = "[일시정지: " + secondsLeft + " 초]";
         } else if (pending != null) {
-            time = "입력 중이라 시간이 멈춰 있습니다. (다음 날까지 " + secondsLeft + "초)";
+            time = "[입력 중: " + secondsLeft + " 초]";
         } else {
-            time = "다음 날까지 " + secondsLeft + "초 " + timeBar();
+            time = "[남은 시간: " + secondsLeft + " 초]";
         }
-        timeLabel.setText(time);
+        statusLabel.setText(day + "일차 " + time + " " + timeBar()
+                + "  |  식량 " + station.getResource(Station.FOOD)
+                + "  |  식수 " + station.getResource(Station.WATER)
+                + "  |  생존자 " + station.getSurvivors().size() + " 명  |");
+
+        if (station.getExtraNeed() > 0) {
+            warningLabel.setText("<html><font color='red'>[주의]</font> 별에 가까워지고 있습니다! "
+                    + "갈증으로 인한 식수 소비 +" + station.getExtraNeed() + "</html>");
+        } else {
+            warningLabel.setText(" ");                  // 줄 높이 유지
+        }
     }
 
-    /** 30일 중 지난 날을 10칸 막대로 */
-    private static String progressBar(int day) {
-        int filled = Math.min(10, day * 10 / Station.GOAL_DAYS);
-        StringBuilder sb = new StringBuilder("[");
-        for (int i = 0; i < 10; i++) {
-            sb.append(i < filled ? "#" : "-");
-        }
-        return sb.append("]").toString();
-    }
-
-    /** 오늘 남은 시간을 막대로 (줄어드는 막대) */
+    /** 오늘 남은 시간을 네모 막대로 (시간이 갈수록 줄어듦) */
     private String timeBar() {
-        int filled = secondsLeft * 10 / DAY_SECONDS;
-        StringBuilder sb = new StringBuilder("[");
+        int filled = (secondsLeft * 10 + DAY_SECONDS - 1) / DAY_SECONDS;
+        StringBuilder sb = new StringBuilder();
         for (int i = 0; i < 10; i++) {
-            sb.append(i < filled ? "#" : "-");
+            sb.append(i < filled ? "■" : "□");
         }
-        return sb.append("]").toString();
+        return sb.toString();
     }
 
     private String peopleText() {
@@ -520,12 +538,12 @@ public class SwingMain extends JFrame {
         return key.equals(Station.FOOD) ? "식량" : "식수";
     }
 
-    /** [###-------] 막대: 칸 하나 = 10, 최대 10칸 */
+    /** [■■■□□□□□□□] 막대: 칸 하나 = 10, 최대 10칸 */
     private static String bar(int amount) {
         int filled = Math.min(10, amount / 10);
         StringBuilder sb = new StringBuilder("[");
         for (int i = 0; i < 10; i++) {
-            sb.append(i < filled ? "#" : "-");
+            sb.append(i < filled ? "■" : "□");
         }
         return sb.append("]").toString();
     }
