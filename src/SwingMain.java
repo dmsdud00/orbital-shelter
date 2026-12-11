@@ -29,9 +29,9 @@ import javax.swing.Timer;
  * 콘솔 화면과 같은 구성: 제목 / 상태줄 / 메뉴 버튼(탭) / 안내 칸 / 선택 칸 / 결과 창.
  * 창은 하나이고 텍스트만 바뀐다. 게임 규칙은 모두 Station에 있다.
  * 시간: DAY_SECONDS초(60초)마다 하루가 자동으로 지나간다 (Swing Timer).
- *       선택 칸에 입력하는 중과 일시정지 중에는 시간이 멈춘다.
  * 실행: java -jar OrbitalShelter.jar  또는  java -cp bin SwingMain
  */
+
 public class SwingMain extends JFrame {
 
     private static final Font BASE = new Font(Font.DIALOG, Font.PLAIN, 15);
@@ -45,7 +45,6 @@ public class SwingMain extends JFrame {
     private final JLabel statusLabel = new JLabel();
     private final JLabel subtitleLabel = new JLabel();   // 부제 (D-day 포함)
     private final JLabel warningLabel = new JLabel();    // [주의] 소비 증가 안내
-    private final JButton pauseButton = new JButton("일시정지");
     private final JLabel guideLabel = new JLabel();       // 안내 칸
     private final JTextField inputField = new JTextField(); // 선택 칸
     private final JButton okButton = new JButton("확인");
@@ -57,7 +56,6 @@ public class SwingMain extends JFrame {
     /** 1초마다 남은 시간을 줄이고, 0이 되면 하루를 진행하는 타이머 */
     private final Timer clock = new Timer(1000, e -> tick());
     private int secondsLeft = DAY_SECONDS;
-    private boolean paused = false;
 
     public SwingMain() {
         super("30일의 궤도 (Orbital-Shelter)");
@@ -71,17 +69,14 @@ public class SwingMain extends JFrame {
         subtitleLabel.setFont(BASE);
         statusLabel.setFont(new Font(Font.DIALOG, Font.BOLD, 15));
         warningLabel.setFont(BASE);
-        pauseButton.setFont(new Font(Font.DIALOG, Font.PLAIN, 13));
-        pauseButton.addActionListener(e -> togglePause());
 
-        JPanel tabs = new JPanel(new GridLayout(1, 8, 4, 4));
+        JPanel tabs = new JPanel(new GridLayout(1, 7, 4, 4));
         tabs.add(tab("① 생존자 관리", this::survivorMenu));
         tabs.add(tab("② 시설 관리", this::facilityMenu));
-        tabs.add(tab("③ 다음 날로", this::advanceDay));
+        tabs.add(tab("③ 다음 날로", () -> nextDay(false)));
         tabs.add(tab("④ 현황 조회", this::showStatus));
         tabs.add(tab("⑤ 저장", this::save));
         tabs.add(tab("⑥ 불러오기", this::load));
-        tabs.add(pauseButton);
         tabs.add(tab("게임 종료", this::quit));
 
         JPanel top = new JPanel();
@@ -140,7 +135,7 @@ public class SwingMain extends JFrame {
                 + "농부·정수공을 영입해 생산을 늘리고, 대피소를 키워 30일을 버티세요.\n\n"
                 + "[시간] 하루는 " + DAY_SECONDS + "초입니다. 시간이 다 되면 자동으로 다음 날이 됩니다.\n"
                 + "       '3. 다음 날로'를 누르면 기다리지 않고 바로 넘어갑니다.\n"
-                + "       선택 칸에 입력하는 동안과 '일시정지' 중에는 시간이 멈춥니다.\n\n"
+                + "       메뉴를 고르는 중에도 시간은 흐릅니다.\n\n"
                 + "위의 메뉴 버튼을 눌러 시작하세요.");
         idle();
         clock.start();
@@ -149,22 +144,16 @@ public class SwingMain extends JFrame {
     // ---------------- 시간 (타이머) ----------------
 
     private void tick() {
-        if (paused || pending != null || station.isFinished()) {
-            refreshStatus();                    // 멈춘 이유를 표시만 갱신
+        if (station.isFinished()) {  // 게임 종료일 때만 멈춤. 메뉴 입력 중에도 시간은 흐른다
+            refreshStatus();
             return;
         }
         secondsLeft--;
         if (secondsLeft <= 0) {
-            advanceDay();                       // 자동으로 다음 날
+            nextDay(true);                      // 자동으로 다음 날 (진행 중인 메뉴 입력은 유지)
         } else {
             refreshStatus();
         }
-    }
-
-    private void togglePause() {
-        paused = !paused;
-        pauseButton.setText(paused ? "재개" : "일시정지");
-        refreshStatus();
     }
 
     // ---------------- 입력 흐름 ----------------
@@ -309,8 +298,12 @@ public class SwingMain extends JFrame {
 
     // ---------------- 메뉴 3: 하루 진행 ----------------
 
-    private void advanceDay() {
-        pending = null;
+    /** auto = true: 타이머로 넘어감 (입력 중이던 질문 유지), false: '3. 다음 날로' 버튼 */
+    private void nextDay(boolean auto) {
+        if (!auto) {
+            pending = null;
+        }
+
         secondsLeft = DAY_SECONDS;              // 다음 날 시간 다시 시작
         if (station.isFinished()) {
             askNewGame("게임이 이미 끝났습니다.");
@@ -471,10 +464,6 @@ public class SwingMain extends JFrame {
         String time;
         if (station.isFinished()) {
             time = "[게임 종료]";
-        } else if (paused) {
-            time = "[일시정지: " + secondsLeft + " 초]";
-        } else if (pending != null) {
-            time = "[입력 중: " + secondsLeft + " 초]";
         } else {
             time = "[남은 시간: " + secondsLeft + " 초]";
         }
