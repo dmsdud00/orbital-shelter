@@ -21,9 +21,11 @@ public class Station {
     public static final int START_RESOURCE = 30;
     public static final int START_SURVIVORS = 2;
     public static final int GOAL_DAYS = 30;                     // 30일 생존 시 승리
-    public static final int RECRUIT_FOOD = 10;                  // 영입 비용 (식량)
+    public static final int RECRUIT_FOOD = 10;                  // 영입 비용 (식량, 일반 주민)
+    public static final int RECRUIT_SPECIALIST_FOOD = 15;       // 영입 비용 (식량, 농부·정수공)
     public static final int BUILD_FOOD = 15;                    // 건설 비용 (식량)
     public static final int BUILD_WATER = 15;                   // 건설 비용 (식수)
+    public static final int HARDER_EVERY_DAYS = 5;              // 이 일수마다 1인당 식수 소비 +1 (별에 가까워짐)
 
     /* 게임 상태 */
     private int day;                                            // 생존 일수
@@ -120,7 +122,7 @@ public class Station {
         return survivors.isEmpty() || day >= GOAL_DAYS;
     }
 
-    /** [불러오기와 테스트] 자원 값을 직접 맞출 때 사용 (같은 패키지에서만) */
+    /** 불러오기와 테스트에서 자원 값을 직접 맞출 때 사용 (같은 패키지에서만) */
     void setResource(String key, int amount) {
         resources.put(key, Math.max(0, amount));
     }
@@ -165,10 +167,60 @@ public class Station {
     // ---------------- 생존자 관리 (F1) ----------------
     // 원칙: 검사를 모두 통과한 뒤에만 상태를 바꾼다.
 
-    /** [영입] */
+    /** 직업별 영입 비용 (식량) */
+    public static int recruitCost(Job job) {
+        return (job == Job.GENERAL) ? RECRUIT_FOOD : RECRUIT_SPECIALIST_FOOD;
+    }
+
+    /** 메뉴 번호로 직업 고르기: 1 = 일반, 2 = 농부, 3 = 정수공 */
+    public static Job jobOf(int choice) throws GameException {
+        switch (choice) {
+            case 1:
+                return Job.GENERAL;
+            case 2:
+                return Job.FARMER;
+            case 3:
+                return Job.PURIFIER;
+            default:
+                throw new GameException("1(일반), 2(농부), 3(정수공) 중에서 선택하세요.");
+        }
+    }
+
+    // ---------------- 난이도와 대피소 규모 ----------------
+
+    /** 오늘 1인당 추가 식수 소비량. 5일마다 1씩 늘어난다 (별에 가까워져 갈증 증가) */
+    public int getExtraNeed() {
+        return day / HARDER_EVERY_DAYS;
+    }
+
+    /** 오늘 소비량이 늘어난 날인지 (5일째, 10일째, ...) */
+    public boolean becameHarderToday() {
+        return day > 0 && day % HARDER_EVERY_DAYS == 0;
+    }
+
+    /** 생존자 수로 정하는 대피소 규모 (타이쿤 요소: 사람이 늘수록 발전) */
+    public String getShelterLevel() {
+        int n = survivors.size();
+        if (n >= 9) {
+            return "궤도 정착지";
+        } else if (n >= 6) {
+            return "궤도 기지";
+        } else if (n >= 4) {
+            return "소형 대피소";
+        }
+        return "임시 대피소";
+    }
+
+    /** [영입] 일반 주민 */
     public People recruit(String name) throws GameException {
-        
-        // 1. 이름 검사
+        return recruit(name, Job.GENERAL);
+    }
+
+    /** [영입] 이름 검사, 수용 인원, 직업별 식량 차감. 새 생존자는 대기 상태 */
+    public People recruit(String name, Job job) throws GameException {
+        if (job == null) {
+            throw new GameException("직업을 선택하세요.");
+        }
         if (name == null || name.trim().isEmpty()) {
             throw new GameException("이름을 입력하세요.");
         }
@@ -181,21 +233,18 @@ public class Station {
                 throw new GameException("이미 있는 이름입니다: " + name);
             }
         }
-
-        // 2. 수용 인원과 식량 검사
         if (survivors.size() >= MAX_SURVIVORS) {
             throw new GameException("수용 인원(" + MAX_SURVIVORS + "명)이 가득 찼습니다.");
         }
-
-        // 3. 식량 차감
-        if (getResource(FOOD) < RECRUIT_FOOD) {
-            throw new GameException("식량이 부족합니다. 필요 " + RECRUIT_FOOD + ", 보유 " + getResource(FOOD));
+        int cost = recruitCost(job);
+        if (getResource(FOOD) < cost) {
+            throw new GameException(job.getLabel() + " 영입에 식량이 부족합니다. 필요 " + cost
+                    + ", 보유 " + getResource(FOOD));
         }
 
-        // 4. 새 생존자 생성 및 목록에 추가
-        People p = new People(nextPeopleId++, name);
+        People p = new People(nextPeopleId++, name, People.MAX_HP, job);
         survivors.add(p);
-        resources.put(FOOD, getResource(FOOD) - RECRUIT_FOOD);
+        resources.put(FOOD, getResource(FOOD) - cost);
         return p;
     }
 
@@ -283,8 +332,8 @@ public class Station {
         // 2. 소비 (자원별)
         for (String key : new String[]{FOOD, WATER}) {
             int need = 0;
-            for (People s : survivors) {
-                need += policy.consumption(s, isWorking(s), key);
+            for (People p : survivors) {
+                need += policy.consumption(p, isWorking(p), key) + (key.equals(WATER) ? getExtraNeed() : 0);   // 추가 소비는 식수만
             }
 
             int have = getResource(key);

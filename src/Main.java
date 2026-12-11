@@ -20,7 +20,7 @@ public class Main {
 
     public static void main(String[] args) {
         System.out.println("==============================================");
-        System.out.println("   30일의 궤도 (Orbital Shelter)");
+        System.out.println("   30일의 궤도 (Orbital-Shelter)");
         System.out.println("   지구 궤도의 작은 대피소에서 30일을 버티세요.");
         System.out.println("==============================================");
         station = new Station();
@@ -61,9 +61,12 @@ public class Main {
         int c = readInt("선택> ");
         switch (c) {
             case 1:
+                System.out.println("직업: 1. 일반 (식량 " + Station.RECRUIT_FOOD + ")  2. 농부  3. 정수공 (식량 "
+                        + Station.RECRUIT_SPECIALIST_FOOD + ", 전문 시설에서 생산 2배)");
+                Job job = Station.jobOf(readInt("직업> "));
                 String name = readLine("이름> ");
-                People p = station.recruit(name);
-                System.out.println("영입 완료: " + p + " - 대기 중 (식량 -" + Station.RECRUIT_FOOD + ")");
+                People p = station.recruit(name, job);
+                System.out.println("영입 완료: " + p + " - 대기 중 (식량 -" + Station.recruitCost(job) + ")");
                 break;
             case 2:
                 printSurvivors(station.getSurvivors());
@@ -140,12 +143,16 @@ public class Main {
             System.out.println("사망: " + String.join(", ", r.getDeaths()));
         }
 
+        if (station.becameHarderToday() && !station.isFinished()) {
+            System.out.println("[주의] 별에 가까워지고 있습니다! 갈증으로 인한 식수 소비 +" + station.getExtraNeed());
+        }
+
         if (r.isGameOver()) {
             System.out.println("\n*** 게임 오버: 생존자가 모두 사망했습니다. 생존 일수 " + r.getDay() + "일 ***");
             offerNewGame();
         } else if (r.isVictory()) {
             System.out.println("\n*** 승리: " + Station.GOAL_DAYS + "일을 버텼습니다! 생존자 "
-                    + station.getSurvivors().size() + "명 ***");
+                    + station.getSurvivors().size() + "명, 대피소 규모: " + station.getShelterLevel() + " ***");
             offerNewGame();
         }
     }
@@ -224,7 +231,8 @@ public class Main {
     private static void printHeader() {
         System.out.println("\n=== " + station.getDay() + "일차 | 식량 " + station.getResource(Station.FOOD)
                 + " | 식수 " + station.getResource(Station.WATER) + " | 생존자 "
-                + station.getSurvivors().size() + "명 ===");
+                + station.getSurvivors().size() + "명 | 식수 소비 +"
+                + station.getExtraNeed() + " ===");
     }
 
     private static void printSurvivors(List<People> list) {
