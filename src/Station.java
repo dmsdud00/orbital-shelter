@@ -120,7 +120,7 @@ public class Station {
         return survivors.isEmpty() || day >= GOAL_DAYS;
     }
 
-    /** 불러오기와 테스트에서 자원 값을 직접 맞출 때 사용 (같은 패키지에서만) */
+    /** [불러오기와 테스트] 자원 값을 직접 맞출 때 사용 (같은 패키지에서만) */
     void setResource(String key, int amount) {
         resources.put(key, Math.max(0, amount));
     }
@@ -165,8 +165,10 @@ public class Station {
     // ---------------- 생존자 관리 (F1) ----------------
     // 원칙: 검사를 모두 통과한 뒤에만 상태를 바꾼다.
 
-    /** 영입: 이름 검사, 수용 인원, 식량 10 차감. 새 생존자는 대기 상태 */
+    /** [영입] */
     public People recruit(String name) throws GameException {
+        
+        // 1. 이름 검사
         if (name == null || name.trim().isEmpty()) {
             throw new GameException("이름을 입력하세요.");
         }
@@ -179,20 +181,25 @@ public class Station {
                 throw new GameException("이미 있는 이름입니다: " + name);
             }
         }
+
+        // 2. 수용 인원과 식량 검사
         if (survivors.size() >= MAX_SURVIVORS) {
             throw new GameException("수용 인원(" + MAX_SURVIVORS + "명)이 가득 찼습니다.");
         }
+
+        // 3. 식량 차감
         if (getResource(FOOD) < RECRUIT_FOOD) {
             throw new GameException("식량이 부족합니다. 필요 " + RECRUIT_FOOD + ", 보유 " + getResource(FOOD));
         }
 
+        // 4. 새 생존자 생성 및 목록에 추가
         People p = new People(nextPeopleId++, name);
         survivors.add(p);
         resources.put(FOOD, getResource(FOOD) - RECRUIT_FOOD);
         return p;
     }
 
-    /** 추방: 배치돼 있으면 먼저 해제한 뒤 목록에서 제거 */
+    /** [추방] 배치돼 있으면 먼저 해제한 뒤 목록에서 제거 */
     public People expel(int id) throws GameException {
         People p = findPeople(id);
         Facility f = findFacilityOf(p);
@@ -205,24 +212,31 @@ public class Station {
 
     // ---------------- 시설 관리 (F2) ----------------
 
-    /** 건설: 1 = 농장, 2 = 정수기. 식량 15 + 식수 15 차감. 새 시설은 작업자 없음(중지) */
+    /** [건설] */
     public Facility build(int type) throws GameException {
+
+        // 1. 타입 검사 : 1(농장) 또는 2(정수기)만 허용
         if (type != 1 && type != 2) {
             throw new GameException("1(농장) 또는 2(정수기)를 선택하세요.");
         }
+
+        // 2. 자원 검사 : 식량 15, 식수 15 이상 확인
         if (getResource(FOOD) < BUILD_FOOD || getResource(WATER) < BUILD_WATER) {
             throw new GameException("자원이 부족합니다. 필요 식량 " + BUILD_FOOD + "·식수 " + BUILD_WATER
                     + ", 보유 식량 " + getResource(FOOD) + "·식수 " + getResource(WATER));
         }
 
+        // 3. 시설 생성
         Facility f = (type == 1) ? new Farm(nextFacilityId++) : new WaterPurifier(nextFacilityId++);
         facilities.add(f);
+        
+        // 4. 자원 차감
         resources.put(FOOD, getResource(FOOD) - BUILD_FOOD);
         resources.put(WATER, getResource(WATER) - BUILD_WATER);
         return f;
     }
 
-    /** 배치: 대기 중인 생존자만, 시설 정원 안에서 */
+    /** [배치] 대기 중인 생존자만, 시설 정원 안에서 */
     public void assign(int peopleId, int facilityId) throws GameException {
         People p = findPeople(peopleId);
         Facility f = findFacility(facilityId);
@@ -234,7 +248,7 @@ public class Station {
         f.addWorker(p);                     // 정원 초과면 여기서 GameException
     }
 
-    /** 배치 해제: 대기 상태로. 작업자가 없어진 시설은 자동으로 중지 */
+    /** [배치 해제] 대기 상태로. 작업자가 없어진 시설은 자동으로 중지 */
     public void unassign(int peopleId) throws GameException {
         People p = findPeople(peopleId);
         Facility f = findFacilityOf(p);
@@ -246,7 +260,7 @@ public class Station {
 
     // ---------------- 하루 진행 (F3) ----------------
 
-    /** 하루를 진행하고 결과를 반환한다. */
+    /** [하루 진행] 하루를 진행하고 결과를 반환한다. */
 
     public DayReport advanceDay() {
         
